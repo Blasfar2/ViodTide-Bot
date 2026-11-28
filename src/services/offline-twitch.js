@@ -16,23 +16,28 @@ export function readOfflineTwitchConfig(environment = process.env) {
 }
 
 /** One scheduled REST check. No Client.login(), gateway, local SQLite or webhook required. */
-export async function notifyOfflineTwitch({ environment = process.env, rest, fetchImpl = globalThis.fetch, clock = Date.now } = {}) {
+export async function notifyOfflineTwitch({ environment = process.env, rest, fetchImpl = globalThis.fetch, clock = Date.now, onResult = () => {} } = {}) {
   const config = readOfflineTwitchConfig(environment);
-  if (!config) return { status: 'disabled' };
+  const finish = (status, details = {}) => {
+    onResult({ status, ...(config ? { account: config.account, guildId: config.guildId, channelId: config.channelId, cooldownMinutes: config.cooldown / 60_000 } : {}), ...details });
+    return { status };
+  };
+  if (!config) return finish('disabled');
   rest ??= new REST({ version: '10', timeout: 15_000, retries: 3 }).setToken(config.token);
   await validateOfflineDestination(rest, config);
   const provider = new StreamService({ environment, fetchImpl, clock });
   const stream = await provider.twitch(config.account);
-  if (!stream) return { status: 'offline' };
+  if (!stream) return finish('offline');
   if (typeof stream.id !== 'string' || !/^\d{1,40}$/.test(stream.id)) throw new UserError('Twitch returned an invalid stream ID. No alert was sent.');
   const key = `stream:twitch:${config.account}:${stream.id}`;
   const marker = `VOIDTIDE • ${key}`;
   const history = await offlineMessageHistory(rest, config, marker);
-  if (history.some((message) => messageHasMarker(message, marker))) return { status: 'duplicate' };
-  if (platformCooldownActive(history, config, clock())) return { status: 'cooldown' };
+  const existing = history.find((message) => messageHasMarker(message, marker));
+  if (existing) return finish('duplicate', { messageId: existing.id });
+  if (platformCooldownActive(history, config, clock())) return finish('cooldown');
   const panel = new EmbedBuilder().setColor(0x9146ff).setAuthor({ name: 'VOIDTIDE • LIVE NOW' })
     .setTitle(`🔴 ${stream.title}`.slice(0, 256)).setDescription(stream.description.slice(0, 4096)).setURL(`https://www.twitch.tv/${config.account}`)
     .setFooter({ text: `VOIDTIDE • ${key}` }).setTimestamp(clock());
-  await postOfflineAlert(rest, config, key, panel);
-  return { status: 'posted' };
+  const message = await postOfflineAlert(rest, config, key, panel);
+  return finish('posted', { messageId: message?.id });
 }

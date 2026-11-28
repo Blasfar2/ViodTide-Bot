@@ -144,3 +144,16 @@ test('the gateway bot adopts an alert posted while its SQLite was offline instea
   assert.equal(recovered.id, existing.id); assert.equal(channel.messages.cache.size, 1);
   assert.equal(f.store.get(f.guild.id, 'deliveries', key).messageId, existing.id);
 });
+
+test('diagnostic results identify posted and recovered messages without exposing credentials', async () => {
+  const f = offlineFixture(); const results = [];
+  await f.run({ onResult: (result) => results.push(result) });
+  await f.run({ onResult: (result) => results.push(result) });
+  assert.deepEqual(results.map((result) => result.status), ['posted', 'duplicate']);
+  assert.equal(results[0].messageId, f.messages[0].id); assert.equal(results[1].messageId, f.messages[0].id);
+  assert.equal(results[0].channelId, ids.channel); assert.equal(results[0].guildId, ids.guild); assert.equal(results[0].account, 'voidtideus');
+  for (const secret of ['fake-test-token', 'fake-secret', 'fake-access-token']) assert.equal(JSON.stringify(results).includes(secret), false);
+  const offline = offlineFixture(); offline.setLive(false); const diagnostics = [];
+  await offline.run({ onResult: (result) => diagnostics.push(result) });
+  assert.equal(diagnostics[0].status, 'offline'); assert.equal(diagnostics[0].channelId, ids.channel); assert.equal(diagnostics[0].messageId, undefined);
+});
