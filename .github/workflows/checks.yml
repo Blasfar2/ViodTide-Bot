@@ -3,7 +3,7 @@ name: Bot checks
 on:
   pull_request:
   push:
-    branches: [main, feature/offline-twitch-alerts, feature/offline-youtube-alerts]
+    branches: [main, feature/offline-twitch-alerts, feature/offline-youtube-alerts, fix/twitch-alert-diagnostics]
 
 permissions:
   contents: read

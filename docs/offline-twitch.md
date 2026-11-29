@@ -64,7 +64,26 @@ To stop these alerts, set **`VOIDTIDE_OFFLINE_TWITCH_ENABLED` = `false`** or dis
 
 ## Timing and duplicate prevention
 
-The cron requests a check every five minutes, offset from the busy top of the hour. GitHub can delay or skip scheduled runs, and disables scheduled workflows in public repositories after 60 days without repository activity. This is periodic best-effort automation, not guaranteed instant or continuous hosting. It cannot detect a short stream that starts and ends between checks. Provider access and quotas still apply.
+The cron requests a check every five minutes, offset from the busy top of the hour. GitHub can delay or skip scheduled runs, potentially leaving hours between checks, and disables scheduled workflows in public repositories after 60 days without repository activity. This is periodic best-effort automation, not guaranteed instant or continuous hosting. It cannot detect a stream that starts and ends between actual checks. Provider access and quotas still apply. A dedicated running timer or Twitch webhook receiver is needed for more dependable live alerts; this workflow alone cannot guarantee timely detection.
+
+## A green run but no Discord message
+
+A green check means the script completed; it can still report offline, duplicate or cooldown without sending anything. It is not proof of Discord delivery.
+
+While the public Twitch stream is actually live, use **Actions → Twitch live alerts → Run workflow** once. On the completed run's **Summary**, read **Twitch alert result**:
+
+| Result | Meaning and next step |
+| --- | --- |
+| DISCORD MESSAGE SENT | Discord accepted the post. Click **Open Discord message**. If it is in another channel, review `TWITCH_LIVE_CHANNEL_ID`; do not change server permissions to compensate for a wrong ID. |
+| ALREADY ANNOUNCED | This stream already has an announcement. Click the existing message; the worker intentionally sends no repeat. |
+| NO LIVE STREAM DETECTED | The API returned no live stream at check time. Verify `TWITCH_LOGIN=voidtideus` and that the public Twitch page, not only broadcasting software or a bandwidth test, shows the stream live. |
+| WAITING FOR COOLDOWN | A recent Twitch post blocks another ping for the configured interval. The summary shows the configured cooldown. |
+| DISABLED | No check ran. Configure the enable flag under repository **Variables**, then run again. |
+| CHECK FAILED | Inspect the notifier step's safe error message. This does not confirm whether an interrupted send reached Discord. |
+
+The summary includes the public Twitch login and Discord destination/message links; it never serializes credentials, raw API responses or error bodies. Discord permissions continue protecting private channels. The report does not change permissions, resend a duplicate, create a new host or fix GitHub's scheduler.
+
+Compare the **actual run timestamps** with the time of your stream. If no run happened during it, there was no chance to detect it. A manual run during the stream tests the API/delivery path independently of the scheduled timer. Do not rotate credentials or grant more Discord permissions merely because the scheduler missed a run.
 
 Persistent Discord message history is the shared delivery record. Each alert carries the same bot-owned stream marker and deterministic nonce as the regular bot, with `enforce_nonce` enabled. Repeated invocations and uncertain send responses recover an existing message. Only one scheduled check runs at a time; recent Twitch alerts impose the configured cooldown. Do not run other accounts/processes with different destinations and expect shared deduplication across channels. Existing normal-bot records are preserved.
 
